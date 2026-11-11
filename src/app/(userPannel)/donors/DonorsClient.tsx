@@ -41,7 +41,7 @@ const Donors = () => {
       return;
     }
 
-    let processedDonors: any[] = [];
+    const processedDonors: any[] = [];
     const userEmail = "admin@bloodsathi.com";
 
     for (let i = 0; i < data.length; i++) {

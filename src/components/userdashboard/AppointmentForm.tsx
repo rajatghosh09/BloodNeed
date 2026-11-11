@@ -23,7 +23,11 @@ import {
   Mail,
 } from "lucide-react";
 
-import { CreateAppointment, useLatestAppointment } from "@/hooks/appointment";
+import {
+  CreateAppointment,
+  useAppointments,
+  useLatestAppointment,
+} from "@/hooks/appointment";
 
 interface Props {
   userId: string;
@@ -36,6 +40,15 @@ const AppointmentForm = ({ userId }: Props) => {
 
   const mutation = CreateAppointment();
   const { data: latest } = useLatestAppointment(userId);
+  const { data: appointments } = useAppointments(userId);
+
+  // Show only an appointment date that has passed; upcoming bookings are not donations yet.
+  const today = format(new Date(), "yyyy-MM-dd");
+  const lastDonation = appointments
+    ?.filter((appointment: any) => appointment.donation_date < today)
+    .sort((a: any, b: any) =>
+      b.donation_date.localeCompare(a.donation_date),
+    )[0];
 
   // Set minDate to the next eligible date, or today if they have never donated
   const minDate = latest?.next_eligibility_date
@@ -86,8 +99,11 @@ const AppointmentForm = ({ userId }: Props) => {
             Last Donation
           </div>
           <h3 className="text-2xl font-bold text-gray-900">
-            {latest?.donation_date
-              ? format(new Date(latest.donation_date), "MMM dd, yyyy")
+            {lastDonation?.donation_date
+              ? format(
+                new Date(`${lastDonation.donation_date}T00:00:00`),
+                "MMM dd, yyyy",
+              )
               : "No history"}
           </h3>
         </div>
@@ -181,60 +197,71 @@ const AppointmentForm = ({ userId }: Props) => {
 
       {/* Success Dialog (The "Ticket") */}
       <Dialog open={openDialog} onOpenChange={setOpenDialog}>
-        <DialogContent className="sm:max-w-md rounded-2xl p-0 overflow-hidden border-0">
-          {/* Top colored banner */}
-          <div className="bg-green-500 p-6 flex flex-col items-center justify-center text-white text-center">
-            <CheckCircle2 className="w-16 h-16 text-white mb-3" />
-            <DialogTitle className="text-2xl font-bold text-white">
-              Booking Confirmed!
+        <DialogContent className="max-w-md overflow-hidden rounded-3xl border-0 p-0 shadow-2xl">
+          <div className="relative overflow-hidden bg-gradient-to-br from-emerald-600 to-green-500 px-6 pb-8 pt-9 text-center text-white">
+            <div className="absolute -right-12 -top-16 h-48 w-48 rounded-full bg-white/10" />
+            <div className="absolute -bottom-24 -left-10 h-44 w-44 rounded-full bg-white/10" />
+            <div className="relative mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-2xl bg-white/15 ring-1 ring-white/30 shadow-lg">
+              <CheckCircle2 className="h-9 w-9" />
+            </div>
+            <DialogTitle className="relative text-2xl font-bold tracking-tight text-white">
+              Booking Confirmed
             </DialogTitle>
-            <p className="text-green-100 mt-1 text-sm">
-              Thank you for stepping up to save lives.
+            <p className="relative mt-2 text-sm text-green-50">
+              Thanks for taking a step toward saving a life.
             </p>
           </div>
 
-          <div className="p-6 md:p-8 space-y-6 bg-white">
-            {/* The Date display (Now working perfectly!) */}
-            <div className="bg-gray-50 border border-gray-100 rounded-xl p-4 flex items-center justify-between">
-              <div>
-                <p className="text-xs text-gray-500 font-medium uppercase tracking-wider mb-1">
-                  Appointment Date
-                </p>
-                <p className="text-lg font-bold text-gray-900">
-                  {bookedDate ? format(bookedDate, "EEEE, MMMM do, yyyy") : ""}
-                </p>
+          <div className="space-y-6 bg-white p-6 sm:p-7">
+            <div className="rounded-2xl border border-green-100 bg-green-50/70 p-4">
+              <div className="flex items-center gap-4">
+                <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-white text-green-600 shadow-sm">
+                  <CalendarCheck className="h-6 w-6" />
+                </div>
+                <div className="min-w-0">
+                  <p className="text-xs font-semibold uppercase tracking-wider text-green-700">
+                    Appointment date
+                  </p>
+                  <p className="mt-1 text-lg font-bold text-gray-900">
+                    {bookedDate ? format(bookedDate, "EEEE, MMMM do, yyyy") : ""}
+                  </p>
+                </div>
               </div>
-              <CalendarCheck className="w-8 h-8 text-green-500 opacity-20" />
             </div>
 
-            <div className="space-y-3">
-              <p className="font-semibold text-gray-900 flex items-center gap-2">
-                <Info className="w-4 h-4 text-red-500" /> Before you arrive:
+            <div>
+              <p className="mb-3 flex items-center gap-2 text-sm font-semibold text-gray-900">
+                <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-red-50 text-red-600">
+                  <Info className="h-4 w-4" />
+                </span>
+                Before you arrive
               </p>
-              <ul className="text-sm text-gray-600 space-y-2 ml-6 list-disc marker:text-red-400">
-                <li>Eat an iron-rich, healthy meal.</li>
-                <li>Drink an extra 16oz of water.</li>
-                <li>Bring a valid state ID or driver&apos;s license.</li>
+              <ul className="space-y-2.5 pl-2 text-sm text-gray-600">
+                <li className="flex gap-2.5"><span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-red-400" />Eat a healthy, iron-rich meal.</li>
+                <li className="flex gap-2.5"><span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-red-400" />Drink extra water and arrive well-rested.</li>
+                <li className="flex gap-2.5"><span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-red-400" />Bring a valid photo ID.</li>
               </ul>
             </div>
 
-            <div className="pt-4 border-t border-gray-100 text-sm text-gray-500 flex flex-row sm:flex-row justify-between gap-2">
-              <p>
-                <PhoneCall /> Support:{" "}
-                <span className="font-semibold text-gray-900">
-                  +91 98765 43210
+            <div className="grid grid-cols-1 gap-2 border-t border-gray-100 pt-4 sm:grid-cols-2">
+              <a href="tel:+919876543210" className="flex items-center gap-3 rounded-xl border border-gray-100 p-3 transition hover:bg-gray-50">
+                <PhoneCall className="h-4 w-4 shrink-0 text-gray-400" />
+                <span className="min-w-0">
+                  <span className="block text-xs text-gray-500">Call support</span>
+                  <span className="block truncate text-sm font-semibold text-gray-900">+91 98765 43210</span>
                 </span>
-              </p>
-              <p>
-                <Mail /> Email:{" "}
-                <span className="font-semibold text-gray-900">
-                  support@bloodneed.com
+              </a>
+              <a href="mailto:support@bloodneed.com" className="flex items-center gap-3 rounded-xl border border-gray-100 p-3 transition hover:bg-gray-50">
+                <Mail className="h-4 w-4 shrink-0 text-gray-400" />
+                <span className="min-w-0">
+                  <span className="block text-xs text-gray-500">Email support</span>
+                  <span className="block break-all text-sm font-semibold text-gray-900">support@bloodneed.com</span>
                 </span>
-              </p>
+              </a>
             </div>
 
             <Button
-              className="w-full h-12 rounded-xl bg-gray-900 hover:bg-gray-800 text-white font-semibold"
+              className="h-12 w-full rounded-xl bg-gray-900 font-semibold text-white shadow-sm transition hover:bg-gray-800"
               onClick={() => setOpenDialog(false)}
             >
               Done

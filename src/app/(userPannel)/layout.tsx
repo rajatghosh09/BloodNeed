@@ -70,17 +70,17 @@ export const metadata: Metadata = {
 
 
 export default function UserLayout({
-    children,
+  children,
 }: Readonly<{
-    children: React.ReactNode;
+  children: React.ReactNode;
 }>) {
-    return (
-        <>
-            <Header />
-            <main className="pt-20">
-                {children}
-            </main>
-            <Footer />
-        </>
-    );
+  return (
+    <>
+      <Header />
+      <main className="pt-20">
+        {children}
+      </main>
+      <Footer />
+    </>
+  );
 }
