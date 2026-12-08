@@ -23,7 +23,7 @@ export default function NotFound() {
         </p>
         <div className="mt-8 space-y-4">
           <Button asChild className="w-full">
-            <Link href="/admin/dashboard">Return Home</Link>
+            <Link href="/">Return Home</Link>
           </Button>
           <Button asChild variant="outline" className="w-full">
             <Link href="/registeruser">Donate Blood</Link>
