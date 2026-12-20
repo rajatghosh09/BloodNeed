@@ -258,7 +258,6 @@ export default async function BlogPost({params}: {params: Promise<{ id: string }
             Join our community of donors and make a real difference today.
           </p>
           <Button
-            
             className="bg-red-600 hover:bg-red-700 text-white px-8 py-6 text-lg rounded-full font-semibold shadow-md shadow-red-600/20"
           >
             <Link href="/signin">
