@@ -5,15 +5,30 @@ import { useState } from "react";
 import { Menu, X } from "lucide-react";
 import Image from "next/image";
 import { useAuthStore } from "@/zustand/userAuth";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { motion } from "framer-motion";
 import StarBorder from "@/components/react-bits/StarBorder";
+
+const NAV_LINKS = [
+  { label: "Home", href: "/" },
+  { label: "About", href: "/about" },
+  { label: "Campaign", href: "/campaign" },
+  { label: "Donors", href: "/donors" },
+  { label: "Blogs", href: "/blogs" },
+  { label: "Contact", href: "/contact" },
+];
 
 const Header = () => {
   const [open, setOpen] = useState(false);
   const { role, logout } = useAuthStore();
   const router = useRouter();
+  const pathname = usePathname();
+
+  const isActiveLink = (href: string) => {
+    if (href === "/") return pathname === "/";
+    return pathname === href || pathname?.startsWith(`${href}/`);
+  };
 
   const handleLogout = async () => {
     const response = await logout();
@@ -69,12 +84,30 @@ const Header = () => {
 
         {/* Desktop Nav */}
         <nav className="hidden md:flex items-center gap-8 text-gray-800 dark:text-white font-medium">
-          <Link href="/" className="hover:text-red-600 transition-colors">Home</Link>
-          <Link href="/about" className="hover:text-red-600 transition-colors">About</Link>
-          <Link href="/campaign" className="hover:text-red-600 transition-colors">Campaign</Link>
-          <Link href="/donors" className="hover:text-red-600 transition-colors">Donors</Link>
-          <Link href="/blogs" className="hover:text-red-600 transition-colors">Blogs</Link>
-          <Link href="/contact" className="hover:text-red-600 transition-colors">Contact</Link>
+          {NAV_LINKS.map((item) => {
+            const active = isActiveLink(item.href);
+            return (
+              <Link
+                key={item.href}
+                href={item.href}
+                aria-current={active ? "page" : undefined}
+                className={`relative py-1 transition-colors ${
+                  active
+                    ? "text-red-600 font-semibold"
+                    : "hover:text-red-600"
+                }`}
+              >
+                {item.label}
+                {active && (
+                  <motion.span
+                    layoutId="userNavActiveIndicator"
+                    transition={{ type: "spring", stiffness: 380, damping: 30 }}
+                    className="absolute -bottom-0.5 left-0 right-0 h-0.5 rounded-full bg-gradient-to-r from-red-600 to-rose-500"
+                  />
+                )}
+              </Link>
+            );
+          })}
         </nav>
 
         {/* Desktop Buttons */}
@@ -133,12 +166,25 @@ const Header = () => {
 
       {/* Mobile Menu */}
       {open && (
-        <div className="md:hidden bg-white/95 dark:bg-black/95 backdrop-blur-xl px-6 py-6 space-y-4 shadow-xl border-t border-gray-100 dark:border-gray-800">
-          <Link href="/" className="block hover:text-red-600 transition-colors" onClick={() => setOpen(false)}>Home</Link>
-          <Link href="/about" className="block hover:text-red-600 transition-colors" onClick={() => setOpen(false)}>About</Link>
-          <Link href="/donors" className="block hover:text-red-600 transition-colors" onClick={() => setOpen(false)}>Donors</Link>
-          <Link href="/blogs" className="block hover:text-red-600 transition-colors" onClick={() => setOpen(false)}>Blogs</Link>
-          <Link href="/contact" className="block hover:text-red-600 transition-colors" onClick={() => setOpen(false)}>Contact</Link>
+        <div className="md:hidden bg-white/95 dark:bg-black/95 backdrop-blur-xl px-6 py-6 space-y-2 shadow-xl border-t border-gray-100 dark:border-gray-800">
+          {NAV_LINKS.map((item) => {
+            const active = isActiveLink(item.href);
+            return (
+              <Link
+                key={item.href}
+                href={item.href}
+                aria-current={active ? "page" : undefined}
+                onClick={() => setOpen(false)}
+                className={`block rounded-lg px-3 py-2 text-sm transition-colors ${
+                  active
+                    ? "bg-red-50 text-red-600 font-semibold dark:bg-red-950/40"
+                    : "text-gray-800 hover:bg-gray-50 hover:text-red-600 dark:text-white dark:hover:bg-gray-900"
+                }`}
+              >
+                {item.label}
+              </Link>
+            );
+          })}
 
           <div className="pt-4 flex flex-col gap-4 border-t border-gray-200 dark:border-gray-800">
             {!role && (

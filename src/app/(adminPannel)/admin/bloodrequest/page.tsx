@@ -1,318 +1,490 @@
 "use client";
 
 import { useState, useMemo } from "react";
+import { motion } from "framer-motion";
+import {
+  Mail,
+  PhoneCall,
+  MapPin,
+  Filter,
+  ArrowDownWideNarrow,
+  ClipboardList,
+  CheckCircle2,
+  Clock,
+  AlertTriangle,
+  Loader2,
+} from "lucide-react";
 import {
   useHospitalRequestsAdmin,
   useUpdateRequestStatus,
 } from "@/hooks/adminBloodRequest";
-import Lottie from "lottie-react";
-import loadingAnimation from "@/services/json/loader/bloodsathi.json";
-import { Mail, PhoneCall, MapPin, Filter, ArrowDownWideNarrow } from "lucide-react";
 
-// Helper function to truncate text to a specific number of words
-const truncateWords = (text: string, maxWords: number = 10) => {
-  if (!text) return "_";
-  const words = text.split(" ");
-  if (words.length > maxWords) {
-    return words.slice(0, maxWords).join(" ") + "...";
-  }
-  return text;
+interface HospitalRequestRow {
+  id: number;
+  hospital_name?: string | null;
+  email?: string | null;
+  phone?: string | null;
+  address?: string | null;
+  blood_group?: string | null;
+  units_requested?: number | null;
+  priority_level?: string | null;
+  status?: string | null;
+  created_at?: string | null;
+}
+
+const truncateWords = (text?: string | null, maxWords = 6) => {
+  if (!text) return "N/A";
+  const words = text.trim().split(/\s+/);
+  return words.length > maxWords ? `${words.slice(0, maxWords).join(" ")}...` : text;
 };
 
-// Helper for priority badge colors
-const getPriorityStyles = (priority: string) => {
+const getPriorityStyles = (priority?: string | null) => {
   switch (priority?.toLowerCase()) {
     case "high":
-      return "bg-red-100 text-red-700 border border-red-200";
+      return "bg-red-50 text-red-700 ring-red-200/80";
     case "medium":
-      return "bg-orange-100 text-orange-700 border border-orange-200";
+      return "bg-amber-50 text-amber-700 ring-amber-200/80";
     case "low":
     default:
-      return "bg-blue-100 text-blue-700 border border-blue-200";
+      return "bg-blue-50 text-blue-700 ring-blue-200/80";
   }
 };
+
+const RequestsSkeleton = () => (
+  <div className="mx-auto w-full max-w-[1440px] space-y-6 p-4 sm:p-6 lg:p-8 animate-pulse">
+    <div className="space-y-2">
+      <div className="h-8 w-64 rounded-lg bg-slate-200/80" />
+      <div className="h-4 w-80 rounded-md bg-slate-200/60" />
+    </div>
+    <div className="grid grid-cols-2 gap-4 xl:grid-cols-4">
+      {[1, 2, 3, 4].map((i) => (
+        <div key={i} className="h-28 rounded-2xl border border-slate-200/70 bg-white" />
+      ))}
+    </div>
+    <div className="h-14 rounded-2xl border border-slate-200/70 bg-white" />
+    <div className="h-96 rounded-2xl border border-slate-200/70 bg-white" />
+  </div>
+);
 
 const BloodRequest = () => {
   const { data, isLoading } = useHospitalRequestsAdmin();
   const updateStatus = useUpdateRequestStatus();
 
-  // Filter States
   const [priorityFilter, setPriorityFilter] = useState("all");
   const [statusFilter, setStatusFilter] = useState("all");
-  const [unitSort, setUnitSort] = useState("default"); // default or high-to-low
+  const [unitSort, setUnitSort] = useState("default");
 
-  // Apply filters and sorting
+  const requests = useMemo(
+    () => (data as HospitalRequestRow[]) || [],
+    [data]
+  );
+
+  const stats = useMemo(() => {
+    const total = requests.length;
+    const pending = requests.filter(
+      (r) => (r.status || "pending").toLowerCase() === "pending"
+    ).length;
+    const approved = requests.filter(
+      (r) => (r.status || "").toLowerCase() === "approved"
+    ).length;
+    const highPriority = requests.filter(
+      (r) =>
+        (r.priority_level || "").toLowerCase() === "high" &&
+        (r.status || "pending").toLowerCase() !== "approved"
+    ).length;
+    return { total, pending, approved, highPriority };
+  }, [requests]);
+
   const filteredData = useMemo(() => {
-    if (!data) return [];
+    let processed = [...requests];
 
-    let processed = [...data];
-
-    // 1. Filter by Priority
     if (priorityFilter !== "all") {
       processed = processed.filter(
         (req) => req.priority_level?.toLowerCase() === priorityFilter
       );
     }
 
-    // 2. Filter by Status
     if (statusFilter !== "all") {
       processed = processed.filter(
         (req) => (req.status || "pending").toLowerCase() === statusFilter
       );
     }
 
-    // 3. Sort by Units (High only / High to Low)
     if (unitSort === "high-to-low") {
       processed.sort((a, b) => (b.units_requested || 0) - (a.units_requested || 0));
     }
 
     return processed;
-  }, [data, priorityFilter, statusFilter, unitSort]);
+  }, [requests, priorityFilter, statusFilter, unitSort]);
 
-  if (isLoading) {
-    return (
-      <div className="fixed inset-0 z-50 flex items-center justify-center bg-gray-50/80 backdrop-blur-sm">
-        <div className="flex flex-col items-center gap-2">
-          <div className="w-32 h-32">
-            <Lottie animationData={loadingAnimation} loop={true} />
-          </div>
-          <p className="text-gray-600 font-medium tracking-wide">
-            Loading requests...
-          </p>
-        </div>
-      </div>
-    );
-  }
+  if (isLoading) return <RequestsSkeleton />;
 
   return (
-    <div className="p-4 md:p-6 max-w-[1600px] mx-auto">
-      
-      {/* Header & Filters Section */}
-      <div className="flex flex-col xl:flex-row justify-between items-start xl:items-center gap-6 mb-6 md:mb-8">
-        <div>
-          <h1 className="text-2xl font-bold text-red-600">
-            Hospital Blood Requests
-          </h1>
-          <p className="text-sm text-gray-500 mt-1">
-            Manage and approve blood requirements from registered hospitals.
-          </p>
+    <div className="mx-auto w-full max-w-[1440px] space-y-6 p-4 sm:p-6 lg:p-8">
+      {/* Header */}
+      <motion.div
+        initial={{ opacity: 0, y: 10 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.3 }}
+      >
+        <h1 className="text-2xl font-extrabold tracking-tight text-slate-900 sm:text-3xl">
+          Hospital Blood Requests
+        </h1>
+        <p className="mt-1 text-sm text-slate-500">
+          Review, prioritize, and approve blood supply requests from partner hospitals.
+        </p>
+      </motion.div>
+
+      {/* Summary KPI Strip */}
+      <div className="grid grid-cols-2 gap-4 xl:grid-cols-4">
+        <div className="flex items-center justify-between rounded-2xl border border-slate-200/80 bg-white p-5 shadow-[0_1px_2px_rgba(15,23,42,0.04)]">
+          <div>
+            <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">
+              Total Requests
+            </p>
+            <p className="mt-1.5 text-3xl font-extrabold text-slate-900 tabular-nums">
+              {stats.total}
+            </p>
+          </div>
+          <div className="hidden sm:flex h-11 w-11 items-center justify-center rounded-xl bg-blue-50 text-blue-600 ring-1 ring-blue-100">
+            <ClipboardList className="h-5 w-5" />
+          </div>
         </div>
 
-        {/* Filters Wrapper */}
-        <div className="flex flex-col sm:flex-row flex-wrap items-center gap-3 w-full xl:w-auto">
-          
-          {/* Priority Filter */}
-          <div className="flex items-center bg-red-50 border border-gray-200 rounded-lg px-3 py-2 shadow-sm w-full sm:w-auto">
-            <Filter className="w-4 h-4 text-gray-400 mr-2" />
+        <div className="flex items-center justify-between rounded-2xl border border-slate-200/80 bg-white p-5 shadow-[0_1px_2px_rgba(15,23,42,0.04)]">
+          <div>
+            <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">
+              Pending
+            </p>
+            <p className="mt-1.5 text-3xl font-extrabold text-slate-900 tabular-nums">
+              {stats.pending}
+            </p>
+          </div>
+          <div className="hidden sm:flex h-11 w-11 items-center justify-center rounded-xl bg-amber-50 text-amber-600 ring-1 ring-amber-200/70">
+            <Clock className="h-5 w-5" />
+          </div>
+        </div>
+
+        <div className="flex items-center justify-between rounded-2xl border border-slate-200/80 bg-white p-5 shadow-[0_1px_2px_rgba(15,23,42,0.04)]">
+          <div>
+            <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">
+              Urgent Open
+            </p>
+            <p className="mt-1.5 text-3xl font-extrabold text-slate-900 tabular-nums">
+              {stats.highPriority}
+            </p>
+          </div>
+          <div className="hidden sm:flex h-11 w-11 items-center justify-center rounded-xl bg-red-50 text-red-600 ring-1 ring-red-100">
+            <AlertTriangle className="h-5 w-5" />
+          </div>
+        </div>
+
+        <div className="flex items-center justify-between rounded-2xl border border-slate-200/80 bg-white p-5 shadow-[0_1px_2px_rgba(15,23,42,0.04)]">
+          <div>
+            <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">
+              Approved
+            </p>
+            <p className="mt-1.5 text-3xl font-extrabold text-slate-900 tabular-nums">
+              {stats.approved}
+            </p>
+          </div>
+          <div className="hidden sm:flex h-11 w-11 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600 ring-1 ring-emerald-100">
+            <CheckCircle2 className="h-5 w-5" />
+          </div>
+        </div>
+      </div>
+
+      {/* Filters Toolbar */}
+      <div className="flex flex-col gap-3 rounded-2xl border border-slate-200/80 bg-white p-4 shadow-[0_1px_2px_rgba(15,23,42,0.04)] lg:flex-row lg:items-center lg:justify-between">
+        <div className="flex flex-col gap-2.5 sm:flex-row sm:flex-wrap sm:items-center">
+          <div className="flex h-10 items-center rounded-xl border border-slate-200 bg-slate-50/70 px-3">
+            <Filter className="mr-2 h-4 w-4 shrink-0 text-slate-400" />
             <select
               value={priorityFilter}
               onChange={(e) => setPriorityFilter(e.target.value)}
-              className="bg-transparent text-sm text-gray-700 font-medium outline-none cursor-pointer w-full"
+              className="w-full cursor-pointer bg-transparent text-sm font-semibold text-slate-700 outline-none"
             >
               <option value="all">All Priorities</option>
-              <option value="high" className="text-red-600">High Priority</option>
-              <option value="medium" className="text-yellow-600">Medium Priority</option>
-              <option value="low" className="text-blue-600">Low Priority</option>
+              <option value="high">High Priority</option>
+              <option value="medium">Medium Priority</option>
+              <option value="low">Low Priority</option>
             </select>
           </div>
 
-          {/* Status Filter */}
-          <div className="flex items-center bg-red-50 border border-gray-200 rounded-lg px-3 py-2 shadow-sm w-full sm:w-auto">
-            <Filter className="w-4 h-4 text-gray-400 mr-2" />
+          <div className="flex h-10 items-center rounded-xl border border-slate-200 bg-slate-50/70 px-3">
+            <Filter className="mr-2 h-4 w-4 shrink-0 text-slate-400" />
             <select
               value={statusFilter}
               onChange={(e) => setStatusFilter(e.target.value)}
-              className="bg-transparent text-sm text-gray-700 font-medium outline-none cursor-pointer w-full"
+              className="w-full cursor-pointer bg-transparent text-sm font-semibold text-slate-700 outline-none"
             >
               <option value="all">All Statuses</option>
-              <option value="pending" className="text-yellow-600">Pending</option>
-              <option value="approved" className="text-green-500">Approved</option>
+              <option value="pending">Pending</option>
+              <option value="approved">Approved</option>
             </select>
           </div>
 
-          {/* Units Sort */}
-          <div className="flex items-center bg-red-50 border border-gray-200 rounded-lg px-3 py-2 shadow-sm w-full sm:w-auto">
-            <ArrowDownWideNarrow className="w-4 h-4 text-gray-400 mr-2" />
+          <div className="flex h-10 items-center rounded-xl border border-slate-200 bg-slate-50/70 px-3">
+            <ArrowDownWideNarrow className="mr-2 h-4 w-4 shrink-0 text-slate-400" />
             <select
               value={unitSort}
               onChange={(e) => setUnitSort(e.target.value)}
-              className="bg-transparent text-sm text-gray-700 font-medium outline-none cursor-pointer w-full"
+              className="w-full cursor-pointer bg-transparent text-sm font-semibold text-slate-700 outline-none"
             >
               <option value="default">Default Sort</option>
-              <option value="high-to-low" className="text-red-600">Highest Units First</option>
+              <option value="high-to-low">Highest Units First</option>
             </select>
           </div>
-
-          {/* Total Count Badge */}
-          <div className="bg-red-50 px-4 py-2.5 rounded-lg shadow-sm border border-red-100 flex items-center gap-2 w-full sm:w-auto justify-center">
-            <span className="text-sm font-semibold text-gray-600">
-              Showing:
-            </span>
-            <span className="text-red-600 font-bold">{filteredData.length}</span>
-          </div>
         </div>
+
+        <span className="inline-flex w-fit items-center gap-1.5 rounded-full bg-slate-100 px-3 py-1.5 text-xs font-semibold text-slate-600">
+          Showing{" "}
+          <span className="font-bold text-slate-900 tabular-nums">
+            {filteredData.length}
+          </span>{" "}
+          of{" "}
+          <span className="font-bold text-slate-900 tabular-nums">
+            {requests.length}
+          </span>
+        </span>
       </div>
 
+      {/* Empty State */}
       {filteredData.length === 0 ? (
-        <div className="bg-white rounded-xl shadow-sm border border-gray-200 text-center py-12">
-          <div className="flex flex-col items-center justify-center text-gray-400">
-            <svg className="w-12 h-12 mb-3 text-gray-300" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M20 13V6a2 2 0 00-2-2H6a2 2 0 00-2 2v7m16 0v5a2 2 0 01-2 2H6a2 2 0 01-2-2v-5m16 0h-2.586a1 1 0 00-.707.293l-2.414 2.414a1 1 0 01-.707.293h-3.172a1 1 0 01-.707-.293l-2.414-2.414A1 1 0 006.586 13H4" />
-            </svg>
-            <p className="text-base font-medium text-gray-500">No blood requests match your filters</p>
-            <p className="text-sm mt-1">Try adjusting your filter settings above.</p>
+        <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-slate-300 bg-white py-16 text-center">
+          <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-slate-100 text-slate-400">
+            <ClipboardList className="h-7 w-7" />
           </div>
+          <h3 className="mt-4 text-base font-bold text-slate-900">
+            No blood requests match your filters
+          </h3>
+          <p className="mt-1 text-sm text-slate-500">
+            Try adjusting your priority or status filters above.
+          </p>
         </div>
       ) : (
         <>
-          {/* ================= MOBILE VIEW (CARDS) ================= */}
-          <div className="md:hidden flex flex-col gap-4">
-            {filteredData.map((req: any) => (
-              <div key={req.id} className="bg-white p-4 rounded-xl shadow-sm border border-gray-200 flex flex-col gap-4">
-                {/* Top Row: Hospital & Blood Group */}
-                <div className="flex justify-between items-start gap-2">
-                  <div>
-                    <h3 className="font-bold text-gray-900 leading-tight">{req.hospital_name ?? "Unknown Hospital"}</h3>
-                    <div className="flex items-center gap-2 mt-2 text-xs">
-                      <span className={`px-2 py-0.5 rounded-full capitalize ${getPriorityStyles(req.priority_level)}`}>
-                        {req.priority_level || "Normal"} Priority
+          {/* Mobile Cards */}
+          <div className="flex flex-col gap-3 md:hidden">
+            {filteredData.map((req) => {
+              const isApproved = (req.status || "").toLowerCase() === "approved";
+              const isApproving =
+                updateStatus.isPending && updateStatus.variables?.id === req.id;
+
+              return (
+                <div
+                  key={req.id}
+                  className="space-y-4 rounded-2xl border border-slate-200/80 bg-white p-4 shadow-[0_1px_2px_rgba(15,23,42,0.04)]"
+                >
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <h3 className="truncate font-bold text-slate-900">
+                        {req.hospital_name || "Unknown Hospital"}
+                      </h3>
+                      <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                        <span
+                          className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold capitalize ring-1 ${getPriorityStyles(
+                            req.priority_level
+                          )}`}
+                        >
+                          {req.priority_level || "Normal"} Priority
+                        </span>
+                        <span
+                          className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-semibold capitalize ring-1 ${
+                            isApproved
+                              ? "bg-emerald-50 text-emerald-700 ring-emerald-200/70"
+                              : "bg-amber-50 text-amber-700 ring-amber-200/70"
+                          }`}
+                        >
+                          {isApproved ? (
+                            <CheckCircle2 className="h-3 w-3" />
+                          ) : (
+                            <Clock className="h-3 w-3" />
+                          )}
+                          {req.status || "Pending"}
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="flex shrink-0 flex-col items-center">
+                      <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-red-50 text-sm font-extrabold text-red-700 ring-1 ring-red-100">
+                        {req.blood_group}
                       </span>
-                      <span className={`px-2 py-0.5 rounded-full flex items-center gap-1 ${req.status === "approved" ? "bg-emerald-100 text-emerald-700" : "bg-amber-100 text-amber-700"}`}>
-                        {req.status || "pending"}
+                      <span className="mt-1 text-[11px] font-semibold text-slate-500">
+                        {req.units_requested} units
                       </span>
                     </div>
                   </div>
-                  <div className="flex flex-col items-center shrink-0">
-                    <span className="flex items-center justify-center w-12 h-12 rounded-full bg-red-50 text-red-600 font-bold text-lg border border-red-100">
-                      {req.blood_group}
-                    </span>
-                    <span className="text-xs font-semibold text-gray-500 mt-1">{req.units_requested} Units</span>
-                  </div>
-                </div>
 
-                {/* Middle Row: Contact & Address */}
-                <div className="bg-gray-50 p-3 rounded-lg flex flex-col gap-2 text-sm text-gray-600 border border-gray-100">
-                  <span className="flex items-center gap-2"><Mail className="w-4 h-4 text-gray-400 shrink-0" /> {req.email || "N/A"}</span>
-                  <span className="flex items-center gap-2"><PhoneCall className="w-4 h-4 text-gray-400 shrink-0" /> {req.phone || "N/A"}</span>
-                  <span className="flex items-start gap-2"><MapPin className="w-4 h-4 text-gray-400 shrink-0 mt-0.5" /> <span className="line-clamp-2">{req.address || "N/A"}</span></span>
-                </div>
-
-                {/* Bottom Row: Action Button */}
-                {req.status !== "approved" ? (
-                  <button
-                    onClick={() => updateStatus.mutate({ id: req.id, status: "approved" })}
-                    disabled={updateStatus.isPending}
-                    className="w-full bg-red-600 hover:bg-red-700 text-white text-sm font-semibold py-3 rounded-lg shadow-sm transition-all focus:ring-2 focus:ring-red-500 disabled:opacity-50 flex justify-center items-center"
-                  >
-                    {updateStatus.isPending ? "Approving..." : "Approve Request"}
-                  </button>
-                ) : (
-                  <div className="w-full bg-gray-100 text-gray-500 text-sm font-semibold py-3 rounded-lg text-center border border-gray-200">
-                    ✓ Request Approved
+                  <div className="space-y-1.5 rounded-xl border border-slate-100 bg-slate-50/70 p-3 text-xs text-slate-600">
+                    <div className="flex items-center gap-2">
+                      <Mail className="h-3.5 w-3.5 shrink-0 text-slate-400" />
+                      <span className="truncate">{req.email || "N/A"}</span>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <PhoneCall className="h-3.5 w-3.5 shrink-0 text-slate-400" />
+                      <span>{req.phone || "N/A"}</span>
+                    </div>
+                    <div className="flex items-start gap-2">
+                      <MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0 text-slate-400" />
+                      <span className="line-clamp-2">{req.address || "N/A"}</span>
+                    </div>
                   </div>
-                )}
-              </div>
-            ))}
+
+                  {!isApproved ? (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        updateStatus.mutate({ id: req.id, status: "approved" })
+                      }
+                      disabled={isApproving}
+                      className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-red-600 to-rose-600 py-2.5 text-sm font-semibold text-white shadow-sm transition-all hover:from-red-700 hover:to-rose-700 disabled:opacity-60"
+                    >
+                      {isApproving && <Loader2 className="h-4 w-4 animate-spin" />}
+                      {isApproving ? "Approving..." : "Approve Request"}
+                    </button>
+                  ) : (
+                    <div className="flex w-full items-center justify-center gap-1.5 rounded-xl border border-emerald-200/70 bg-emerald-50/70 py-2.5 text-xs font-semibold text-emerald-700">
+                      <CheckCircle2 className="h-3.5 w-3.5" />
+                      Request Approved
+                    </div>
+                  )}
+                </div>
+              );
+            })}
           </div>
 
-          {/* ================= DESKTOP VIEW (TABLE) ================= */}
-          <div className="hidden md:block bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden">
+          {/* Desktop Table */}
+          <div className="hidden overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-[0_1px_2px_rgba(15,23,42,0.04)] md:block">
             <div className="overflow-x-auto">
-              <table className="w-full text-left border-collapse">
-                <thead className="bg-gray-50 border-b border-gray-200">
+              <table className="w-full border-collapse text-left text-sm">
+                <thead className="border-b border-slate-100 bg-slate-50/70">
                   <tr>
-                    <th className="px-6 py-4 text-xs font-semibold text-red-700 uppercase tracking-wider">Hospital Details</th>
-                    <th className="px-6 py-4 text-xs font-semibold text-red-700 uppercase tracking-wider">Contact</th>
-                    <th className="px-6 py-4 text-xs font-semibold text-red-700 uppercase tracking-wider">Address</th>
-                    <th className="px-6 py-4 text-xs font-semibold text-red-700 uppercase tracking-wider text-center">Blood</th>
-                    <th className="px-6 py-4 text-xs font-semibold text-red-700 uppercase tracking-wider text-center">Units</th>
-                    <th className="px-6 py-4 text-xs font-semibold text-red-700 uppercase tracking-wider text-center">Priority</th>
-                    <th className="px-6 py-4 text-xs font-semibold text-red-700 uppercase tracking-wider text-center">Status</th>
-                    <th className="px-6 py-4 text-xs font-semibold text-red-700 uppercase tracking-wider text-right">Action</th>
+                    <th className="px-6 py-3.5 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                      Hospital
+                    </th>
+                    <th className="px-4 py-3.5 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                      Contact
+                    </th>
+                    <th className="px-4 py-3.5 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                      Address
+                    </th>
+                    <th className="px-4 py-3.5 text-center text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                      Group
+                    </th>
+                    <th className="px-4 py-3.5 text-center text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                      Units
+                    </th>
+                    <th className="px-4 py-3.5 text-center text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                      Priority
+                    </th>
+                    <th className="px-4 py-3.5 text-center text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                      Status
+                    </th>
+                    <th className="px-6 py-3.5 text-right text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                      Action
+                    </th>
                   </tr>
                 </thead>
 
-                <tbody className="divide-y divide-gray-100">
-                  {filteredData.map((req: any) => (
-                    <tr key={req.id} className="hover:bg-gray-50 transition-colors duration-150">
-                      
-                      {/* Hospital Info */}
-                      <td className="px-6 py-4 whitespace-nowrap">
-                        <div className="font-semibold text-gray-800">
-                          {req.hospital_name ?? "Unknown Hospital"}
-                        </div>
-                      </td>
+                <tbody className="divide-y divide-slate-100">
+                  {filteredData.map((req) => {
+                    const isApproved = (req.status || "").toLowerCase() === "approved";
+                    const isApproving =
+                      updateStatus.isPending && updateStatus.variables?.id === req.id;
 
-                      {/* Contact */}
-                      <td className="px-6 py-4 whitespace-nowrap">
-                        <div className="flex flex-col gap-1.5 text-sm">
-                          <span className="text-gray-600 flex items-center gap-2">
-                            <Mail className="w-4 h-4 text-gray-400" /> {req.email || "_"}
-                          </span>
-                          <span className="text-gray-500 flex items-center gap-2">
-                            <PhoneCall className="w-4 h-4 text-gray-400" /> {req.phone || "N/A"}
-                          </span>
-                        </div>
-                      </td>
+                    return (
+                      <tr
+                        key={req.id}
+                        className="transition-colors hover:bg-slate-50/70"
+                      >
+                        <td className="whitespace-nowrap px-6 py-4 font-semibold text-slate-900">
+                          {req.hospital_name || "Unknown Hospital"}
+                        </td>
 
-                      {/* Address */}
-                      <td className="px-6 py-4">
-                        <div className="text-sm text-gray-600 max-w-[200px] cursor-help" title={req.address}>
-                          {truncateWords(req.address, 5)}
-                        </div>
-                      </td>
+                        <td className="whitespace-nowrap px-4 py-4">
+                          <div className="flex flex-col gap-1 text-xs">
+                            <span className="flex items-center gap-1.5 font-medium text-slate-700">
+                              <Mail className="h-3.5 w-3.5 text-slate-400" />
+                              {req.email || "N/A"}
+                            </span>
+                            <span className="flex items-center gap-1.5 text-slate-500">
+                              <PhoneCall className="h-3.5 w-3.5 text-slate-400" />
+                              {req.phone || "N/A"}
+                            </span>
+                          </div>
+                        </td>
 
-                      {/* Blood Group */}
-                      <td className="px-6 py-4 whitespace-nowrap text-center">
-                        <span className="inline-flex items-center justify-center w-10 h-10 rounded-full bg-red-50 text-red-600 font-bold text-lg border border-red-100">
-                          {req.blood_group}
-                        </span>
-                      </td>
-
-                      {/* Units */}
-                      <td className="px-6 py-4 whitespace-nowrap text-center font-medium text-gray-700">
-                        {req.units_requested}
-                      </td>
-
-                      {/* Priority */}
-                      <td className="px-6 py-4 whitespace-nowrap text-center">
-                        <span className={`px-3 py-1 rounded-full text-xs font-medium capitalize ${getPriorityStyles(req.priority_level)}`}>
-                          {req.priority_level || "Normal"}
-                        </span>
-                      </td>
-
-                      {/* Status */}
-                      <td className="px-6 py-4 whitespace-nowrap text-center">
-                        <span className={`px-3 py-1 rounded-full text-xs font-medium flex items-center justify-center gap-1 w-fit mx-auto ${
-                            req.status === "approved"
-                              ? "bg-emerald-100 text-emerald-700 border border-emerald-200"
-                              : "bg-amber-100 text-amber-700 border border-amber-200"
-                          }`}
-                        >
-                          {req.status === "approved" && (
-                             <svg className="w-3 h-3" fill="currentColor" viewBox="0 0 20 20"><path fillRule="evenodd" d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z" clipRule="evenodd"></path></svg>
-                          )}
-                          {req.status || "pending"}
-                        </span>
-                      </td>
-
-                      {/* Action */}
-                      <td className="px-6 py-4 whitespace-nowrap text-right">
-                        {req.status !== "approved" ? (
-                          <button
-                            onClick={() => updateStatus.mutate({ id: req.id, status: "approved" })}
-                            disabled={updateStatus.isPending}
-                            className="bg-red-600 hover:bg-red-700 text-white text-sm font-medium px-4 py-2 rounded-lg shadow-sm transition-all focus:ring-2 focus:ring-red-500 focus:ring-offset-2 disabled:opacity-50 disabled:cursor-not-allowed"
+                        <td className="px-4 py-4">
+                          <span
+                            className="block max-w-[200px] text-xs text-slate-600"
+                            title={req.address || undefined}
                           >
-                            {updateStatus.isPending ? "Approving..." : "Approve"}
-                          </button>
-                        ) : (
-                          <span className="text-gray-400 text-sm italic pr-4">Resolved</span>
-                        )}
-                      </td>
-                      
-                    </tr>
-                  ))}
+                            {truncateWords(req.address, 6)}
+                          </span>
+                        </td>
+
+                        <td className="whitespace-nowrap px-4 py-4 text-center">
+                          <span className="inline-flex h-9 w-9 items-center justify-center rounded-xl bg-red-50 text-xs font-extrabold text-red-700 ring-1 ring-red-100">
+                            {req.blood_group}
+                          </span>
+                        </td>
+
+                        <td className="whitespace-nowrap px-4 py-4 text-center font-bold text-slate-900 tabular-nums">
+                          {req.units_requested}
+                        </td>
+
+                        <td className="whitespace-nowrap px-4 py-4 text-center">
+                          <span
+                            className={`inline-flex rounded-full px-2.5 py-0.5 text-[11px] font-semibold capitalize ring-1 ${getPriorityStyles(
+                              req.priority_level
+                            )}`}
+                          >
+                            {req.priority_level || "Normal"}
+                          </span>
+                        </td>
+
+                        <td className="whitespace-nowrap px-4 py-4 text-center">
+                          <span
+                            className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-semibold capitalize ring-1 ${
+                              isApproved
+                                ? "bg-emerald-50 text-emerald-700 ring-emerald-200/70"
+                                : "bg-amber-50 text-amber-700 ring-amber-200/70"
+                            }`}
+                          >
+                            {isApproved ? (
+                              <CheckCircle2 className="h-3 w-3" />
+                            ) : (
+                              <Clock className="h-3 w-3" />
+                            )}
+                            {req.status || "Pending"}
+                          </span>
+                        </td>
+
+                        <td className="whitespace-nowrap px-6 py-4 text-right">
+                          {!isApproved ? (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                updateStatus.mutate({ id: req.id, status: "approved" })
+                              }
+                              disabled={isApproving}
+                              className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-gradient-to-r from-red-600 to-rose-600 px-3.5 text-xs font-semibold text-white shadow-sm transition-all hover:from-red-700 hover:to-rose-700 disabled:cursor-not-allowed disabled:opacity-60"
+                            >
+                              {isApproving && (
+                                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                              )}
+                              {isApproving ? "Approving..." : "Approve"}
+                            </button>
+                          ) : (
+                            <span className="pr-2 text-xs font-medium text-slate-400">
+                              Resolved
+                            </span>
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>

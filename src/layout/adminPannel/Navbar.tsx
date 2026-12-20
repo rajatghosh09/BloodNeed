@@ -1,24 +1,64 @@
 "use client";
 
-// import { Button } from "@/components/ui/button";
-import styled from "styled-components";
+import { useSyncExternalStore } from "react";
 import { useAuthStore } from "@/zustand/userAuth";
-import { LoaderCircle, LogOut } from "lucide-react";
-import { motion } from "framer-motion";
-import Image from "next/image";
-import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { Calendar, ChevronRight, LoaderCircle, LogOut } from "lucide-react";
+import { usePathname, useRouter } from "next/navigation";
 import { toast } from "sonner";
 
+const PAGE_META: Record<string, { title: string; subtitle: string }> = {
+  "/admin/dashboard": {
+    title: "Dashboard",
+    subtitle: "Real-time overview",
+  },
+  "/admin/inventory": {
+    title: "Inventory",
+    subtitle: "Blood stock levels",
+  },
+  "/admin/donors": {
+    title: "Donors",
+    subtitle: "Registered donor network",
+  },
+  "/admin/bloodrequest": {
+    title: "Blood Requests",
+    subtitle: "Hospital supply requests",
+  },
+  "/admin/appointments": {
+    title: "Appointments",
+    subtitle: "Scheduled donations",
+  },
+  "/admin/contact": {
+    title: "Contact Inbox",
+    subtitle: "User & partner messages",
+  },
+};
+
+const subscribe = () => () => {};
+
 const Navbar = () => {
+  const pathname = usePathname();
   const router = useRouter();
   const { loading, logout, user } = useAuthStore();
+  const mounted = useSyncExternalStore(subscribe, () => true, () => false);
+
+  const meta =
+    Object.entries(PAGE_META).find(([route]) =>
+      pathname?.startsWith(route)
+    )?.[1] || {
+      title: "Admin Console",
+      subtitle: "BloodNeed platform",
+    };
+
+  const todayLabel = mounted
+    ? new Intl.DateTimeFormat("en-US", {
+        weekday: "short",
+        month: "short",
+        day: "numeric",
+      }).format(new Date())
+    : "";
 
   const handleLogout = async () => {
     const res = await logout();
-
-    // console.log("res", res);
-
     if (res?.success) {
       toast.success(res.message);
       router.push("/");
@@ -28,99 +68,61 @@ const Navbar = () => {
   };
 
   return (
-    <header className="w-full border-b bg-white shadow-sm sticky top-0 z-50">
-      <div className="max-w-7xl mx-auto flex items-center justify-between px-6 py-3">
-        {/*LOGO SECTION */}
-        <div className="flex items-center">
-          <Link href="/" className="group flex items-center gap-3">
-
-            {/* The Animated Image Container */}
-            <div className="relative flex items-center justify-center transition-transform duration-300 group-hover:-translate-y-0.5">
-
-              {/* Heartbeat Animation wrapping YOUR custom image */}
-              <motion.div
-                animate={{ scale: [1, 1.08, 1] }}
-                transition={{
-                  duration: 1.5,
-                  repeat: Infinity,
-                  ease: "easeInOut",
-                }}
-              >
-                {/* 👇 CHANGE YOUR LOGO IMAGE HERE 👇 */}
-                <Image
-                  src="/donor-sync-icon-rounder.svg"
-                  alt="Brand Logo"
-                  width={38}
-                  height={38}
-                  className="rounded-lg shadow-sm"
-                  priority
-                />
-              </motion.div>
-            </div>
-
-            {/* The Interactive Text */}
-            <div className="flex flex-col relative">
-              <span className="bg-gradient-to-r from-red-600 to-rose-500 bg-clip-text text-xl sm:text-2xl font-extrabold tracking-tight text-transparent transition-all duration-300 group-hover:from-red-700 group-hover:to-rose-600">
-                {/* 👇 CHANGE YOUR BRAND TEXT HERE 👇 */}
-                BloodNeed
-              </span>
-
-              {/* Animated Underline */}
-              <motion.div
-                className="absolute -bottom-1 left-0 h-0.5 w-full origin-left rounded-full bg-red-600"
-                initial={{ scaleX: 0 }}
-                whileHover={{ scaleX: 1 }}
-                transition={{ duration: 0.3, ease: "easeOut" }}
-              />
-            </div>
-          </Link>
+    <header className="sticky top-0 z-30 h-16 w-full border-b border-slate-200/80 bg-white/80 backdrop-blur-md">
+      <div className="flex h-full items-center justify-between gap-4 px-4 pl-16 sm:px-6 md:pl-6 lg:px-8">
+        {/* Left: Breadcrumb & Page Title */}
+        <div className="min-w-0">
+          <div className="flex items-center gap-1.5 text-xs font-medium text-slate-400">
+            <span>Admin</span>
+            <ChevronRight className="h-3.5 w-3.5" />
+            <span className="text-slate-600">{meta.title}</span>
+          </div>
+          <p className="truncate text-sm font-bold text-slate-900 sm:text-base leading-tight">
+            {meta.subtitle}
+          </p>
         </div>
 
-        {/* RIGHT SIDE */}
-        <div className="flex items-center gap-4">
-          {/* Optional user name */}
-          {user?.full_name && (
-            <p className="text-sm text-muted-foreground hidden md:block">
-              Hello, <span className="font-medium">{user.full_name}</span>
-            </p>
+        {/* Right: Status, Date, Sign Out */}
+        <div className="flex items-center gap-2.5 sm:gap-3 shrink-0">
+          <div className="hidden lg:inline-flex items-center gap-2 rounded-full border border-emerald-200/70 bg-emerald-50/80 px-3 py-1.5 text-xs font-semibold text-emerald-700">
+            <span className="relative flex h-2 w-2">
+              <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75" />
+              <span className="relative inline-flex h-2 w-2 rounded-full bg-emerald-500" />
+            </span>
+            Live
+          </div>
+
+          {todayLabel && (
+            <div className="hidden sm:inline-flex items-center gap-1.5 rounded-xl border border-slate-200/80 bg-slate-50/80 px-3 py-1.5 text-xs font-medium text-slate-600">
+              <Calendar className="h-3.5 w-3.5 text-slate-400" />
+              <span>{todayLabel}</span>
+            </div>
           )}
 
-          {/* Logout Button */}
-          {/* <Button
-            variant="destructive"
-            className="flex items-center gap-2"
+          <div className="hidden md:block h-6 w-px bg-slate-200" />
+
+          {mounted && user?.full_name && (
+            <span className="hidden xl:inline text-sm text-slate-500">
+              Hi,{" "}
+              <span className="font-semibold text-slate-900">
+                {user.full_name}
+              </span>
+            </span>
+          )}
+
+          <button
+            type="button"
             onClick={handleLogout}
             disabled={loading}
+            className="inline-flex h-9 items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 shadow-sm transition-all hover:border-red-200 hover:bg-red-50 hover:text-red-600 disabled:cursor-not-allowed disabled:opacity-60"
           >
             {loading ? (
-              <LoaderCircle className="animate-spin h-4 w-4" />
+              <LoaderCircle className="h-4 w-4 animate-spin" />
             ) : (
-              <LogOut className="w-4 h-4" />
+              <LogOut className="h-4 w-4" />
             )}
-
-            {loading ? "Signing out..." : "Exit"}
-          </Button> */}
-
-
-          <StyledWrapper>
-            <button
-              className="Btn"
-              onClick={handleLogout}
-              disabled={loading}
-            >
-              <div className="sign">
-                {loading ? (
-                  <LoaderCircle className="spin" />
-                ) : (
-                  <LogOut />
-                )}
-              </div>
-
-              <div className="text">
-                {loading ? "Exit" : "Exit"}
-              </div>
-            </button>
-          </StyledWrapper>
+            <span className="hidden sm:inline">Sign Out</span>
+          </button>
         </div>
       </div>
     </header>
@@ -128,85 +130,3 @@ const Navbar = () => {
 };
 
 export default Navbar;
-
-
-
-// this code is use for button style universe io
-const StyledWrapper = styled.div`
-  .Btn {
-    display: flex;
-    align-items: center;
-    justify-content: flex-start;
-    width: 45px;
-    height: 45px;
-    border: none;
-    border-radius: 50%;
-    cursor: pointer;
-    position: relative;
-    overflow: hidden;
-    transition: 0.3s;
-    box-shadow: 2px 2px 10px rgba(0, 0, 0, 0.199);
-    background-color: rgb(255, 65, 65);
-  }
-
-  .Btn:disabled {
-    opacity: 0.7;
-    cursor: not-allowed;
-  }
-
-  .sign {
-    width: 100%;
-    transition: 0.3s;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-  }
-
-  .sign svg {
-    width: 18px;
-    height: 18px;
-    color: white;
-  }
-
-  .spin {
-    animation: spin 1s linear infinite;
-    color: white;
-  }
-
-  @keyframes spin {
-    from { transform: rotate(0deg); }
-    to { transform: rotate(360deg); }
-  }
-
-  .text {
-    position: absolute;
-    right: 0;
-    width: 0;
-    opacity: 0;
-    color: white;
-    font-size: 1em;
-    font-weight: 600;
-    transition: 0.3s;
-    white-space: nowrap;
-  }
-
-  .Btn:hover {
-    width: 100px;
-    border-radius: 40px;
-  }
-
-  .Btn:hover .sign {
-    width: 30%;
-    padding-left: 12px;
-  }
-
-  .Btn:hover .text {
-    opacity: 1;
-    width: 70%;
-    padding-right: 10px;
-  }
-
-  .Btn:active {
-    transform: translate(2px, 2px);
-  }
-`;

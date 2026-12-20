@@ -2,13 +2,12 @@
 
 import React, { useState } from "react";
 import { motion, Variants } from "framer-motion";
-import { Send, Droplet, Phone, AtSign, LoaderCircle, CheckCircle2 } from "lucide-react";
+import { Send, Droplet, Phone, AtSign, LoaderCircle } from "lucide-react";
 import { supabase } from "@/lib/supabaseclient";
 import { toast } from "sonner";
 
 export default function Contact() {
   const [loading, setLoading] = useState(false);
-  const [popup, setPopup] = useState(false);
 
   async function onSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -38,10 +37,7 @@ export default function Contact() {
     }
 
     form.reset();
-    setPopup(true);
-    // toast.success("Message sent successfully!");
-
-    setTimeout(() => setPopup(false), 3000);
+    toast.success("Message received! We'll be in touch soon.");
   }
 
   // Animation variants for the form fields
@@ -74,22 +70,6 @@ export default function Contact() {
         transition={{ duration: 10, repeat: Infinity, ease: "easeInOut", delay: 1 }}
         className="pointer-events-none absolute -right-40 top-40 h-[600px] w-[600px] rounded-full bg-gradient-to-tl from-rose-100 to-red-50 blur-3xl"
       />
-
-      {/* Success Popup */}
-      {popup && (
-        <motion.div
-          initial={{ opacity: 0, y: -40, scale: 0.9 }}
-          animate={{ opacity: 1, y: 0, scale: 1 }}
-          exit={{ opacity: 0, y: -20, scale: 0.9 }}
-          className="fixed left-1/2 top-24 z-50 flex -translate-x-1/2 items-center gap-3 rounded-2xl bg-gray-900 px-6 py-4 text-sm font-medium text-white shadow-2xl shadow-gray-900/20 border border-gray-800"
-          role="status"
-        >
-          <div className="flex h-8 w-8 items-center justify-center rounded-full bg-emerald-500/20 text-emerald-400">
-            <CheckCircle2 className="h-5 w-5" />
-          </div>
-          Message received! We&apos;ll be in touch soon.
-        </motion.div>
-      )}
 
       <div className="relative z-10 mx-auto grid min-h-[calc(100vh-8rem)] max-w-7xl grid-cols-1 items-center gap-12 px-6 md:grid-cols-2 lg:gap-24">
 

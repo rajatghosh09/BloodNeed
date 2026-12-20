@@ -11,12 +11,59 @@ import Link from "next/link";
 const MapComponent = dynamic(() => import("@/components/userdonors/MapComponent"), {
   ssr: false,
   loading: () => (
-    <div className="w-full h-full flex flex-col items-center justify-center bg-gray-50 animate-pulse">
-      <Loader2 className="w-8 h-8 text-red-400 animate-spin mb-2" />
-      <p className="text-gray-500 font-medium">Loading map...</p>
+    <div className="flex h-full w-full flex-col items-center justify-center bg-slate-50">
+      <Loader2 className="mb-2 h-8 w-8 animate-spin text-red-500" />
+      <p className="text-sm font-medium text-slate-500">Loading map...</p>
     </div>
   ),
 });
+
+const CITY_FALLBACK_COORDS: Array<{ keywords: string[]; lat: number; lng: number }> = [
+  { keywords: ["sector v", "salt lake", "bidhan nagar", "bidhannagar"], lat: 22.5735, lng: 88.4331 },
+  { keywords: ["new town", "newtown", "rajarhat"], lat: 22.5867, lng: 88.4774 },
+  { keywords: ["dum dum", "dumdum"], lat: 22.622, lng: 88.4198 },
+  { keywords: ["barrackpore"], lat: 22.7674, lng: 88.3883 },
+  { keywords: ["barasat"], lat: 22.7219, lng: 88.481 },
+  { keywords: ["habra"], lat: 22.8432, lng: 88.6501 },
+  { keywords: ["arambag", "arambagh"], lat: 22.8825, lng: 87.7832 },
+  { keywords: ["howrah"], lat: 22.5958, lng: 88.2636 },
+  { keywords: ["serampore", "srirampur"], lat: 22.7521, lng: 88.3422 },
+  { keywords: ["chinsurah", "chuchura", "hooghly"], lat: 22.8963, lng: 88.3962 },
+  { keywords: ["kalyani"], lat: 22.9751, lng: 88.4345 },
+  { keywords: ["krishnanagar", "nadia"], lat: 23.4013, lng: 88.488 },
+  { keywords: ["kolkata", "calcutta"], lat: 22.5726, lng: 88.3639 },
+  { keywords: ["north 24", "24pgs", "24 pgs", "24 parganas"], lat: 22.7219, lng: 88.481 },
+  { keywords: ["durgapur"], lat: 23.5204, lng: 87.3119 },
+  { keywords: ["asansol"], lat: 23.6739, lng: 86.9524 },
+  { keywords: ["burdwan", "bardhaman"], lat: 23.2324, lng: 87.8615 },
+  { keywords: ["siliguri"], lat: 26.7271, lng: 88.3953 },
+  { keywords: ["kharagpur"], lat: 22.346, lng: 87.232 },
+  { keywords: ["midnapore", "medinipur"], lat: 22.4249, lng: 87.3199 },
+  { keywords: ["bankura"], lat: 23.2313, lng: 87.0784 },
+  { keywords: ["malda"], lat: 25.0108, lng: 88.1411 },
+];
+
+const getCityFallbackCoords = (addressText: string): { lat: number; lng: number } | null => {
+  const lower = addressText.toLowerCase();
+  const match = CITY_FALLBACK_COORDS.find((city) =>
+    city.keywords.some((kw) => lower.includes(kw))
+  );
+  return match ? { lat: match.lat, lng: match.lng } : null;
+};
+
+const geocodeViaApi = async (query: string): Promise<{ lat: number | null; lng: number | null; cached: boolean }> => {
+  try {
+    const res = await fetch(`/api/geocode?q=${encodeURIComponent(query)}`);
+    if (!res.ok) return { lat: null, lng: null, cached: true };
+    const data = await res.json();
+    if (typeof data.lat === "number" && typeof data.lng === "number") {
+      return { lat: data.lat, lng: data.lng, cached: Boolean(data.cached) };
+    }
+    return { lat: null, lng: null, cached: Boolean(data.cached) };
+  } catch {
+    return { lat: null, lng: null, cached: true };
+  }
+};
 
 const Donors = () => {
   const [donors, setDonors] = useState<any[]>([]);
@@ -42,18 +89,17 @@ const Donors = () => {
     }
 
     const processedDonors: any[] = [];
-    const userEmail = "admin@bloodsathi.com";
 
     for (let i = 0; i < data.length; i++) {
       const donor = data[i];
 
-      if (donor.lat && donor.lng) {
+      if (donor.lat != null && donor.lng != null) {
         processedDonors.push(donor);
         setDonors([...processedDonors]);
         continue;
       }
 
-      setGeocodingProgress(`Locating ${donor.full_name || 'donor'} on map (${i + 1}/${data.length})...`);
+      setGeocodingProgress(`Locating ${donor.full_name || "donor"} on map (${i + 1}/${data.length})...`);
 
       if (!donor.address || donor.address.length < 5) {
         processedDonors.push({ ...donor, lat: null, lng: null });
@@ -61,76 +107,56 @@ const Donors = () => {
         continue;
       }
 
-      try {
-        let lat = null;
-        let lng = null;
-        const addressText = donor.address;
+      const addressText: string = donor.address;
+      let lat: number | null = null;
+      let lng: number | null = null;
+      let usedExternalRequest = false;
 
-        let res = await fetch(`https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(addressText)}&email=${userEmail}`);
+      // 1. Try full address via server-side geocode API
+      const fullResult = await geocodeViaApi(addressText);
+      lat = fullResult.lat;
+      lng = fullResult.lng;
+      usedExternalRequest = !fullResult.cached;
 
-        if (!res.ok) throw new Error(`OpenStreetMap API Error: ${res.status} ${res.statusText}`);
-
-        let geoData = await res.json();
-
-        if (geoData && geoData.length > 0) {
-          lat = parseFloat(geoData[0].lat);
-          lng = parseFloat(geoData[0].lon);
+      // 2. Try 6-digit PIN code fallback independently
+      if (lat == null || lng == null) {
+        const pinMatch = addressText.match(/\b\d{6}\b/);
+        if (pinMatch) {
+          const pinResult = await geocodeViaApi(`${pinMatch[0]}, India`);
+          lat = pinResult.lat;
+          lng = pinResult.lng;
+          usedExternalRequest = usedExternalRequest || !pinResult.cached;
         }
+      }
 
-        // PIN Code Trick ---
-        if (!lat) {
-          const pinMatch = addressText.match(/\b\d{6}\b/);
-          if (pinMatch) {
-            const pinCode = pinMatch[0];
-            res = await fetch(`https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(pinCode + ", India")}&email=${userEmail}`);
-            geoData = await res.json();
-            if (geoData && geoData.length > 0) {
-              lat = parseFloat(geoData[0].lat);
-              lng = parseFloat(geoData[0].lon);
-            }
-          }
+      // 3. Offline local city fallback (works even if Nominatim fails or address is abbreviated)
+      if (lat == null || lng == null) {
+        const fallback = getCityFallbackCoords(addressText);
+        if (fallback) {
+          lat = fallback.lat;
+          lng = fallback.lng;
         }
+      }
 
-        //City Fallbacks ---
-        if (!lat) {
-          const lower = addressText.toLowerCase();
-          let fallback = "";
-          if (lower.includes("kolkata") || lower.includes("salt lake")) fallback = "Kolkata, West Bengal, India";
-          else if (lower.includes("habra")) fallback = "Habra, West Bengal, India";
-          else if (lower.includes("barasat")) fallback = "Barasat, West Bengal, India";
-          // Add your current location as a fallback if it makes sense for your data
-          else if (lower.includes("arambag")) fallback = "Arambag, West Bengal, India";
+      // Best-effort save back to Supabase (won't block map display if RLS denies update)
+      if (lat != null && lng != null) {
+        const { error: updateError } = await supabase
+          .from("register")
+          .update({ lat, lng })
+          .eq("id", donor.id);
 
-          if (fallback) {
-            res = await fetch(`https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(fallback)}&email=${userEmail}`);
-            geoData = await res.json();
-            if (geoData && geoData.length > 0) {
-              lat = parseFloat(geoData[0].lat);
-              lng = parseFloat(geoData[0].lon);
-            }
-          }
+        if (updateError) {
+          console.warn(
+            `Could not cache coordinates for ${donor.full_name || donor.id} in Supabase (check RLS update policy).`
+          );
         }
+      }
 
-        if (lat && lng) {
-          const { error: updateError } = await supabase
-            .from("register")
-            .update({ lat: lat, lng: lng })
-            .eq("id", donor.id);
+      processedDonors.push({ ...donor, lat, lng });
+      setDonors([...processedDonors]);
 
-          if (updateError) {
-            console.error(`Failed to save coordinates for ${donor.full_name} to Supabase. Check your RLS policies!`, updateError);
-          }
-        }
-
-        processedDonors.push({ ...donor, lat, lng });
-        setDonors([...processedDonors]);
-
-        await new Promise(resolve => setTimeout(resolve, 2000));
-
-      } catch (err) {
-        console.error(`Geocoding Failed for ${donor.full_name}:`, err);
-        processedDonors.push({ ...donor, lat: null, lng: null });
-        setDonors([...processedDonors]);
+      if (usedExternalRequest && i < data.length - 1) {
+        await new Promise((resolve) => setTimeout(resolve, 1000));
       }
     }
 
@@ -147,121 +173,150 @@ const Donors = () => {
   );
 
   return (
-    <div className="p-4 md:p-6 lg:p-8 max-w-[1600px] mx-auto h-[calc(100vh-2rem)] flex flex-col">
+    <div className="relative min-h-[calc(100vh-5rem)] bg-slate-50/70">
+      {/* Subtle Top Ambient Wash */}
+      <div className="pointer-events-none absolute inset-x-0 top-0 h-64 bg-gradient-to-b from-red-50/80 via-rose-50/30 to-transparent" />
 
-      {/* Header */}
-      <div className="mb-6 shrink-0">
-        <h1 className="text-2xl font-bold text-gray-900 flex items-center gap-2">
-          <MapPin className="text-red-600 w-7 h-7" />
-          Nearby Blood Donors
-        </h1>
-        <p className="text-gray-500 text-sm mt-1">
-          Search and locate available blood donors.
-        </p>
-      </div>
-
-      {/* Main Layout Grid */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 flex-1 min-h-0">
-
-        {/* ================= LEFT SIDE: DONOR LIST ================= */}
-        <div className="lg:col-span-4 xl:col-span-4 flex flex-col bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden h-full">
-
-          <div className="p-4 border-b border-gray-100 bg-gray-50/50 shrink-0">
-            <div className="relative">
-              <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 w-4 h-4" />
-              <Input
-                placeholder="Search name, city, blood group..."
-                className="pl-9 bg-white"
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-              />
+      <div className="relative mx-auto flex max-w-[1440px] flex-col p-4 sm:p-6 lg:h-[calc(100vh-5rem)] lg:p-8">
+        {/* Header */}
+        <div className="mb-6 flex shrink-0 flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+          <div className="flex items-start gap-3.5">
+            <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-red-600 to-rose-600 text-white shadow-lg shadow-red-600/20">
+              <MapPin className="h-6 w-6" />
             </div>
-            {!isLoading && (
-              <div className="mt-3 flex gap-2">
-                <span className="text-xs font-medium bg-gray-100 text-gray-600 px-2 py-1 rounded">
-                  Total: {donors.length}
-                </span>
-                <span className="text-xs font-medium bg-red-50 text-red-600 px-2 py-1 rounded">
-                  Mapped: {donors.filter(d => d.lat).length}
-                </span>
-              </div>
-            )}
+            <div>
+              <h1 className="text-2xl font-extrabold tracking-tight text-slate-900 sm:text-3xl">
+                Nearby Blood Donors
+              </h1>
+              <p className="mt-0.5 text-sm text-slate-500">
+                Search and locate available blood donors.
+              </p>
+            </div>
           </div>
 
-          <div className="flex-1 overflow-y-auto p-4 space-y-4">
-            {isLoading ? (
-              <div className="flex flex-col items-center justify-center h-full text-gray-500 space-y-3">
-                <Loader2 className="w-8 h-8 animate-spin text-red-400" />
-                <p className="text-sm font-medium text-center px-4">{geocodingProgress}</p>
-                <p className="text-xs text-gray-400 text-center">Converting text addresses to map pins...</p>
+          {!isLoading && (
+            <div className="flex items-center gap-2">
+              <span className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200/80 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 shadow-sm">
+                <span className="text-slate-400">Total:</span>
+                <span className="font-bold text-slate-900 tabular-nums">{donors.length}</span>
+              </span>
+              <span className="inline-flex items-center gap-1.5 rounded-xl border border-red-100 bg-red-50/90 px-3.5 py-2 text-xs font-semibold text-red-700 shadow-sm">
+                <span className="h-2 w-2 rounded-full bg-red-500" />
+                <span>Mapped:</span>
+                <span className="font-bold tabular-nums">{donors.filter((d) => d.lat).length}</span>
+              </span>
+            </div>
+          )}
+        </div>
+
+        {/* Main Layout Grid */}
+        <div className="grid min-h-0 flex-1 grid-cols-1 gap-5 lg:grid-cols-12">
+          {/* ================= LEFT SIDE: DONOR LIST ================= */}
+          <div className="flex min-h-[420px] flex-col overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-[0_1px_3px_rgba(15,23,42,0.05)] lg:col-span-5 xl:col-span-4 lg:h-full lg:min-h-0">
+            <div className="shrink-0 border-b border-slate-100 bg-slate-50/60 p-4">
+              <div className="relative">
+                <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                <Input
+                  placeholder="Search name, city, blood group..."
+                  className="h-10 rounded-xl border-slate-200 bg-white pl-10 text-sm shadow-sm focus-visible:border-red-300 focus-visible:ring-red-500/15"
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                />
               </div>
-            ) : filteredDonors.length === 0 ? (
-              <div className="py-10 text-center">
-                <p className="text-gray-500">No donors found.</p>
+            </div>
 
-                <p className="mt-2 text-gray-500">
-                  Please{" "}
-                  <Link
-                    href="/signin"
-                    className="text-red-500 font-semibold hover:underline"
-                  >
-                    sign in
-                  </Link>{" "}
-                  to check donors list.
-                </p>
-              </div>
-            ) : (
-              filteredDonors.map((donor, idx) => (
-                <div key={idx} className="bg-white border rounded-xl p-4 hover:border-red-200 transition-colors shadow-sm">
-                  <div className="flex justify-between items-start mb-3">
-                    <h3 className="font-semibold text-gray-800 flex items-center gap-2">
-                      <User className="w-4 h-4 text-gray-400" />
-                      {donor.full_name || "Unknown"}
-                    </h3>
-                    <span className="bg-red-50 text-red-600 font-bold px-2 py-1 rounded text-sm border border-red-100 flex items-center gap-1">
-                      <Droplet className="w-3 h-3" fill="currentColor" />
-                      {donor.blood_group}
-                    </span>
+            <div className="flex-1 space-y-3 overflow-y-auto p-4">
+              {isLoading ? (
+                <div className="flex h-full min-h-[240px] flex-col items-center justify-center space-y-3 text-slate-500">
+                  <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-red-50">
+                    <Loader2 className="h-6 w-6 animate-spin text-red-500" />
                   </div>
-
-                  <div className="space-y-2 mb-4">
-                    <p className="text-sm text-gray-600 flex items-start gap-2">
-                      <MapPin className="w-4 h-4 text-gray-400 shrink-0 mt-0.5" />
-                      <span className="line-clamp-2">{donor.address || "No address"}</span>
-                    </p>
-                    <p className="text-sm text-gray-600 flex items-center gap-2">
-                      <Phone className="w-4 h-4 text-gray-400 shrink-0" />
-                      {donor.phone || "No phone"}
-                    </p>
-                  </div>
-
-                  <Button
-                    variant={donor.lat ? "default" : "secondary"}
-                    className={`w-full text-sm font-medium transition-all ${donor.lat
-                      ? "bg-red-50 text-red-600 hover:bg-red-100 hover:text-red-700"
-                      : "bg-gray-100 text-gray-400 cursor-not-allowed"
-                      }`}
-                    onClick={() => {
-                      if (donor.lat && donor.lng) {
-                        setActiveLocation([donor.lat, donor.lng]);
-                      }
-                    }}
-                    disabled={!donor.lat}
-                  >
-                    <MapPin className="w-4 h-4 mr-2" />
-                    {donor.lat ? "View on Map" : "Invalid Address for Map"}
-                  </Button>
+                  <p className="px-4 text-center text-sm font-semibold text-slate-700">
+                    {geocodingProgress}
+                  </p>
+                  <p className="text-center text-xs text-slate-400">
+                    Converting text addresses to map pins...
+                  </p>
                 </div>
-              ))
-            )}
+              ) : filteredDonors.length === 0 ? (
+                <div className="flex h-full min-h-[240px] flex-col items-center justify-center px-4 py-10 text-center">
+                  <div className="mb-3 flex h-14 w-14 items-center justify-center rounded-2xl bg-red-50 text-red-500">
+                    <User className="h-6 w-6" />
+                  </div>
+                  <p className="text-sm font-bold text-slate-800">No donors found.</p>
+
+                  <p className="mt-1.5 text-xs text-slate-500">
+                    Please{" "}
+                    <Link
+                      href="/signin"
+                      className="font-semibold text-red-600 hover:underline"
+                    >
+                      sign in
+                    </Link>{" "}
+                    to check donors list.
+                  </p>
+                </div>
+              ) : (
+                filteredDonors.map((donor, idx) => (
+                  <div
+                    key={idx}
+                    className="group rounded-2xl border border-slate-200/80 bg-white p-4 shadow-[0_1px_2px_rgba(15,23,42,0.03)] transition-all duration-200 hover:-translate-y-0.5 hover:border-red-200 hover:shadow-md hover:shadow-red-500/5"
+                  >
+                    <div className="mb-3 flex items-start justify-between gap-3">
+                      <div className="flex min-w-0 items-center gap-3">
+                        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-red-50 to-rose-50 text-red-600 ring-1 ring-red-100 transition-colors group-hover:from-red-600 group-hover:to-rose-600 group-hover:text-white">
+                          <User className="h-4 w-4" />
+                        </div>
+                        <h3 className="truncate text-sm font-bold text-slate-900">
+                          {donor.full_name || "Unknown"}
+                        </h3>
+                      </div>
+
+                      <span className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-red-50 px-2.5 py-1 text-xs font-extrabold text-red-600 ring-1 ring-red-100">
+                        <Droplet className="h-3 w-3" fill="currentColor" />
+                        {donor.blood_group}
+                      </span>
+                    </div>
+
+                    <div className="mb-4 space-y-2 rounded-xl border border-slate-100 bg-slate-50/70 p-3">
+                      <p className="flex items-start gap-2 text-xs text-slate-600">
+                        <MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0 text-slate-400" />
+                        <span className="line-clamp-2">{donor.address || "No address"}</span>
+                      </p>
+                      <p className="flex items-center gap-2 text-xs font-medium text-slate-600">
+                        <Phone className="h-3.5 w-3.5 shrink-0 text-slate-400" />
+                        {donor.phone || "No phone"}
+                      </p>
+                    </div>
+
+                    <Button
+                      variant={donor.lat ? "default" : "secondary"}
+                      className={`h-9 w-full rounded-xl text-xs font-semibold shadow-none transition-all ${
+                        donor.lat
+                          ? "bg-red-50 text-red-600 ring-1 ring-red-100 hover:bg-gradient-to-r hover:from-red-600 hover:to-rose-600 hover:text-white hover:ring-transparent"
+                          : "cursor-not-allowed bg-slate-100 text-slate-400 hover:bg-slate-100"
+                      }`}
+                      onClick={() => {
+                        if (donor.lat && donor.lng) {
+                          setActiveLocation([donor.lat, donor.lng]);
+                        }
+                      }}
+                      disabled={!donor.lat}
+                    >
+                      <MapPin className="mr-1.5 h-3.5 w-3.5" />
+                      {donor.lat ? "View on Map" : "Location Unavailable"}
+                    </Button>
+                  </div>
+                ))
+              )}
+            </div>
+          </div>
+
+          {/* ================= RIGHT SIDE: MAP ================= */}
+          <div className="relative z-0 min-h-[420px] overflow-hidden rounded-2xl border border-slate-200/80 bg-slate-100 shadow-[0_1px_3px_rgba(15,23,42,0.05)] lg:col-span-7 xl:col-span-8 lg:h-full lg:min-h-0">
+            <MapComponent donors={filteredDonors} activeLocation={activeLocation} />
           </div>
         </div>
-
-        {/* ================= RIGHT SIDE: MAP ================= */}
-        <div className="lg:col-span-8 xl:col-span-8 bg-gray-100 rounded-xl overflow-hidden shadow-sm border border-gray-200 h-full relative z-0">
-          <MapComponent donors={filteredDonors} activeLocation={activeLocation} />
-        </div>
-
       </div>
     </div>
   );

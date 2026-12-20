@@ -38,23 +38,35 @@ export default function MapComponent({ donors, activeLocation }: any) {
           attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
           url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
         />
-        
+
         <MapController center={activeLocation} />
 
         {donors?.map((donor: any, idx: number) => {
           if (!donor.lat || !donor.lng) return null;
-          
+
           return (
             <Marker
               key={idx}
               position={[donor.lat, donor.lng]}
               icon={customIcon}
             >
-              <Popup className="rounded-lg">
-                <div className="font-semibold text-gray-800">{donor.full_name || "Donor"}</div>
-                <div className="text-red-600 font-bold text-sm">Blood: {donor.blood_group}</div>
-                <div className="text-xs text-gray-500 mt-1">{donor.phone}</div>
-                <div className="text-xs text-gray-400 mt-1">{donor.address}</div>
+              <Popup className="rounded-xl">
+                <div className="min-w-[180px] p-0.5 font-sans">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="text-sm font-bold text-slate-900">
+                      {donor.full_name || "Donor"}
+                    </div>
+                    <span className="shrink-0 rounded-md bg-red-50 px-2 py-0.5 text-xs font-extrabold text-red-600 ring-1 ring-red-100">
+                      {donor.blood_group}
+                    </span>
+                  </div>
+                  <div className="mt-1.5 text-xs font-medium text-slate-600">
+                    {donor.phone}
+                  </div>
+                  <div className="mt-1 text-xs leading-snug text-slate-400">
+                    {donor.address}
+                  </div>
+                </div>
               </Popup>
             </Marker>
           );
